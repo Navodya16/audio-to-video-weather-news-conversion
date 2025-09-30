@@ -1,0 +1,42 @@
+
+Add this to the end of setup_ui in avatar_ui.py ( After Vertical layout3.add_widget)
+
+        Avatar_MainWindow.resize(1500, 700)
+        self.webEngineView.setMinimumSize(QtCore.QSize(300, 250))
+        self.label_4.setMinimumSize(300, 700)
+        self.mediaPlayer = self.setupMediaPlayer()
+
+
+        self.playButton = QtWidgets.QPushButton(self.frame_4)
+        self.playButton.setObjectName("playButton")
+        self.horizontalLayout_4.addWidget(self.playButton)
+        self.playButton.clicked.connect(self.onPlayClick)
+
+        Avatar_MainWindow.setCentralWidget(self.centralwidget)
+        self.retranslateUi(Avatar_MainWindow)
+        QtCore.QMetaObject.connectSlotsByName(Avatar_MainWindow)
+
+Add these at the end of the file
+     def setupMediaPlayer(self):
+        self.generatedVideo = QVideoWidget()
+        self.generatedVideo.setObjectName("generatedVideo")
+        self.horizontalLayout_6.addWidget(self.generatedVideo)
+        self.mediaPlayer = QMediaPlayer(None, QMediaPlayer.VideoSurface)
+
+        self.playlist = QMediaPlaylist()
+
+        # Add all video files in the folder to the playlist
+        video_folder = "map_creation/generated_video"
+        for file_name in os.listdir(video_folder):
+            if file_name.endswith(('.mp4', '.avi', '.mkv')):  # Add other extensions if needed
+                file_path = os.path.join(video_folder, file_name)
+                self.playlist.addMedia(QMediaContent(QUrl.fromLocalFile(file_path)))
+
+        self.mediaPlayer.setPlaylist(self.playlist)
+        self.mediaPlayer.setVideoOutput(self.generatedVideo)
+        self.playlist.setCurrentIndex(0)
+
+        return self.mediaPlayer
+
+    def onPlayClick(self):
+        self.mediaPlayer.play()

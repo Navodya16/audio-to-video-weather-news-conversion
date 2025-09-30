@@ -1,0 +1,12 @@
+# created by virtualenv automatically
+build
+env
+.venv
+Scripts
+static
+Lib
+avatar_ui_copy.py
+sample_960x540.mkv
+map_creation/generated_video
+APIs/
+image_generation/

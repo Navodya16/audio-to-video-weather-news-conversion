@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Sri Lanka Map with amCharts</title>
+    <style>
+        /* Ensure the HTML and body take up the full viewport and have no margin/padding */
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Ensure the chart container takes up the full available space */
+        #chartdiv {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+    <!-- Load amCharts libraries -->
+    <script src="https://cdn.amcharts.com/lib/4/core.js"></script>
+    <script src="https://cdn.amcharts.com/lib/4/maps.js"></script>
+    <script src="https://cdn.amcharts.com/lib/4/geodata/sriLankaLow.js"></script>
+    <script src="https://cdn.amcharts.com/lib/4/themes/animated.js"></script>
+    <!-- Load Axios for HTTP requests -->
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body>
+    <!-- Create a div to hold the map -->
+    <div id="chartdiv"></div>
+    <script>
+        async function getCityCoordinates(city) {
+            try {
+                const response = await axios.get(`https://nominatim.openstreetmap.org/search?q=${city}, Sri Lanka&format=json`);
+                if (response.status === 200 && response.data.length > 0) {
+                    return {
+                        name: city,
+                        latitude: parseFloat(response.data[0].lat),
+                        longitude: parseFloat(response.data[0].lon)
+                    };
+                } else {
+                    console.error(`No data found for city: ${city}`);
+                    return null;
+                }
+            } catch (error) {
+                console.error(`Error fetching coordinates for city: ${city}`, error);
+                return null;
+            }
+        }
+
+        async function fetchWeatherData() {
+            try {
+                const response = await axios.get('/get_weather_data');
+                return response.data;
+            } catch (error) {
+                console.error('Error fetching weather data:', error);
+                return null;
+            }
+        }
+
+<!--        async function fetchWeatherTransitData() {-->
+<!--            try {-->
+<!--                const response = await axios.get('/get_weather_transition_data');-->
+<!--                return response.data;-->
+<!--            } catch (error) {-->
+<!--                console.error('Error fetching weather data:', error);-->
+<!--                return null;-->
+<!--            }-->
+<!--        }-->
+
+        async function extractCitiesAndCoordinates(weatherData) {
+            const allCityCoordinates = [];
+
+            for (const weatherEvent of weatherData) {
+                const weatherType = Object.keys(weatherEvent)[0];
+                const cities = weatherEvent[weatherType].cities;
+                const windSpeed = weatherEvent[weatherType].wind_speed;
+                const rainfall = weatherEvent[weatherType].rainfall;
+                const time = weatherEvent[weatherType].time;
+
+                const timeStr = time.join(' ');
+                const windSpeedStr = windSpeed.join(' ');
+                const rainfallStr = rainfall.join(' ');
+
+                // Fetch coordinates for each city
+                const cityCoordinatesPromises = cities.map(city => getCityCoordinates(city));
+                const cityCoordinates = await Promise.all(cityCoordinatesPromises);
+
+                // Filter out any null coordinates
+                const validCityCoordinates = cityCoordinates.filter(coord => coord !== null);
+
+                // Add weather type and cities with coordinates to the result array
+                allCityCoordinates.push({
+                    cities: validCityCoordinates,
+                    weatherType: weatherType,
+                    windSpeed: windSpeedStr,
+                    rainfall: rainfallStr,
+                    time: timeStr
+                });
+            }
+
+            return allCityCoordinates;
+        }
+
+        function getImagePath(weatherType) {
+            const basePath = "static/weatherImages/";
+            const imageMap = {
+                "rain": "rain.png",
+                "thundershower": "thunder.png",
+                "misty": "misty.png",
+                "wind": "cloudy.png",
+                "flood": "flood.png",
+                "sunny": "sunny.webp",
+                "cyclone": "cyclone.webp",
+                "rough": "rough.png"
+            };
+            return basePath + (imageMap[weatherType] || "default_marker.jpg");
+        }
+
+        function getPolygonIdsByName(cityName) {
+            const cityToPolygonMap = {
+                "Colombo": "LK-11",
+                "Gampaha": "LK-12",
+                "Kalutara": "LK-13",
+                "Kandy": "LK-21",
+                "Matale": "LK-22",
+                "Nuwara-Eliya": "LK-23",
+                "Galle": "LK-31",
+                "Matara": "LK-32",
+                "Hambantota": "LK-33",
+                "Jaffna": "LK-41",
+                "Kilinochchi": "LK-42",
+                "Mannar": "LK-43",
+                "Vavuniya": "LK-44",
+                "Mullaitivu": "LK-45",
+                "Batticaloa": "LK-51",
+                "Ampara": "LK-52",
+                "Trincomalee": "LK-53",
+                "Kurunegala": "LK-61",
+                "Puttalam": "LK-62",
+                "Anuradhapura": "LK-71",
+                "Polonnaruwa": "LK-72",
+                "Badulla": "LK-81",
+                "Moneragala": "LK-82",
+                "Ratnapura": "LK-91",
+                "Kegalle": "LK-92"
+            };
+
+            const regionToPolygonMap = {
+                "Western": ["LK-11", "LK-12", "LK-13"],
+                "Central": ["LK-21", "LK-22", "LK-23"],
+                "Southern": ["LK-31", "LK-32", "LK-33"],
+                "Northern": ["LK-41", "LK-42", "LK-43", "LK-44", "LK-45"],
+                "Eastern": ["LK-51", "LK-52", "LK-53"],
+                "North-Western": ["LK-61", "LK-62"],
+                "North-Central": ["LK-71", "LK-72"],
+                "Uva": ["LK-81", "LK-82"],
+                "Sabaragamuwa": ["LK-91", "LK-92"]
+            };
+
+            if (cityToPolygonMap[cityName]) {
+                return [cityToPolygonMap[cityName]];
+            } else if (regionToPolygonMap[cityName]) {
+                return regionToPolygonMap[cityName];
+            } else {
+                console.error(`Polygon IDs not found for name: ${cityName}`);
+                return [];
+            }
+
+            //return cityToPolygonMap[cityName] || null;
+        }
+
+
+        async function initMap() {
+            try {
+                const weatherData = await fetchWeatherData();
+                // const weatherTransitData = await fetchWeatherTransitData();
+                if (weatherData) {
+                    const cityCoordinatesArray = await extractCitiesAndCoordinates(weatherData);
+
+                    am4core.useTheme(am4themes_animated);
+
+                    var chart = am4core.create("chartdiv", am4maps.MapChart);
+
+                    chart.geodata = am4geodata_sriLankaLow;
+                    chart.projection = new am4maps.projections.Miller();
+
+                    var polygonSeries = chart.series.push(new am4maps.MapPolygonSeries());
+                    polygonSeries.useGeodata = true;
+
+                    var polygonTemplate = polygonSeries.mapPolygons.template;
+                    polygonTemplate.tooltipText = "{name}";
+                    polygonTemplate.polygon.fillOpacity = 0.6;
+                    polygonTemplate.fill = am4core.color("#74B266");
+
+                    var hs = polygonTemplate.states.create("hover");
+                    hs.properties.fill = am4core.color("#3F5E20");
+
+                    var black_filled_polygon_ids = [];
+
+                    // Create city markers
+                    for (const cityGroup of cityCoordinatesArray) {
+                        const weatherType = cityGroup.weatherType;
+                        const imagePath = getImagePath(weatherType);
+                        const rainfall = cityGroup.rainfall;
+                        const windSpeed = cityGroup.windSpeed;
+                        const time = cityGroup.time;
+                        for (const city of cityGroup.cities) {
+                            const polygonIds = getPolygonIdsByName(city.name);
+                            black_filled_polygon_ids.push(...polygonIds);
+                            var cityMarker = chart.series.push(new am4maps.MapImageSeries());
+                            var cityImage = cityMarker.mapImages.create();
+                            cityImage.latitude = city.latitude;
+                            cityImage.longitude = city.longitude;
+
+                            var weatherImage = cityImage.createChild(am4core.Image);
+                            weatherImage.href = imagePath;
+                            weatherImage.width = 30;
+                            weatherImage.height = 30;
+                            weatherImage.horizontalCenter = "middle";
+                            weatherImage.verticalCenter = "middle";
+                            weatherImage.nonScaling = true;
+
+                            let tooltipText = `${city.name}`;
+                            if (rainfall) {
+                                tooltipText += `\nRainfall: ${rainfall}`;
+                            }
+                            if (windSpeed) {
+                                tooltipText += `\nWind Speed: ${windSpeed}`;
+                            }
+                            if (time) {
+                                tooltipText += `\nTime: ${time}`;
+                            }
+                            cityImage.tooltipText = tooltipText;
+
+                        }
+                    }
+
+                    var data = [];
+                    black_filled_polygon_ids.map(function(id) {
+                        data.push( {
+                            id: id,
+                            color: am4core.color("black")
+                        });
+                    });
+                    polygonTemplate.propertyFields.fill = "color";
+                    polygonSeries.data = data;
+
+                }
+            } catch (error) {
+                console.error('Error initializing the map:', error);
+            }
+        }
+
+        initMap();
+    </script>
+</body>
+</html>
